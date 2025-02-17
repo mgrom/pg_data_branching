@@ -61,10 +61,10 @@ cargo pgrx install --release
 
 ## limitations
 
-- experimental — not production-ready
+- experimental - not production-ready
 - zfs backend shells out to `zfs` cli (requires permissions)
 - btrfs backend uses `libbtrfsutil` directly (faster, no shell)
-- catalog entry is minimal — some pg_database fields are hardcoded
+- catalog entry is minimal - some pg_database fields are hardcoded
 - no cleanup command yet (use `DROP DATABASE` normally)
 
 ## license
