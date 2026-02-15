@@ -35,8 +35,20 @@ fn branch(target: &str, template: Option<&str>) -> String {
         .parent().expect("invalid template data path")
         .join(target_oid.to_u32().to_string());
 
-    // only btrfs for now
-    fs::btrfs::BtrfsBackend::snapshot(template_data, target_data);
+    // auto-detect filesystem
+    let fs_type = fs::detect_filesystem(&template_data);
+    match fs_type {
+        fs::FsType::Btrfs => {
+            fs::btrfs::BtrfsBackend::snapshot(template_data, target_data);
+        }
+        fs::FsType::Zfs => {
+            fs::zfs::ZfsBackend::snapshot(template_data, target_data);
+        }
+        fs::FsType::Unknown(magic) => {
+            ereport!(ERROR, PgSqlErrorCode::ERRCODE_FEATURE_NOT_SUPPORTED,
+                format!("unsupported filesystem (magic: 0x{:x}). requires btrfs or zfs.", magic));
+        }
+    }
 
     let mut entry = database::Database::new(
         target, target_oid, template_db.dba, template_db.tablespace,
@@ -55,6 +67,20 @@ fn branch(target: &str, template: Option<&str>) -> String {
     };
 
     format!("branch '{}' created from '{}'", target, template)
+}
+
+#[pg_extern]
+fn branch_fs_type() -> String {
+    let data_dir: Option<String> = Spi::get_one(
+        "SELECT setting FROM pg_settings WHERE name = 'data_directory'",
+    ).expect("failed to get data_directory");
+
+    let path = std::path::PathBuf::from(data_dir.expect("no data_directory"));
+    match fs::detect_filesystem(&path) {
+        fs::FsType::Btrfs => "btrfs".to_string(),
+        fs::FsType::Zfs => "zfs".to_string(),
+        fs::FsType::Unknown(m) => format!("unknown (0x{:x})", m),
+    }
 }
 
 #[cfg(test)]
