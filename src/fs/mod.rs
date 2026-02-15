@@ -1,12 +1,15 @@
 pub mod btrfs;
+pub mod zfs;
 
 use std::path::Path;
 
 const BTRFS_SUPER_MAGIC: i64 = 0x9123683E;
-// TODO: zfs magic
+const ZFS_SUPER_MAGIC: i64 = 0x2FC12FC1;
 
+#[derive(Debug)]
 pub enum FsType {
     Btrfs,
+    Zfs,
     Unknown(i64),
 }
 
@@ -25,6 +28,7 @@ pub fn detect_filesystem(path: &Path) -> FsType {
 
     match stat.f_type {
         BTRFS_SUPER_MAGIC => FsType::Btrfs,
+        ZFS_SUPER_MAGIC => FsType::Zfs,
         other => FsType::Unknown(other),
     }
 }
