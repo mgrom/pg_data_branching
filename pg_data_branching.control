@@ -1,0 +1,5 @@
+comment = 'database branching via filesystem snapshots (btrfs + zfs)'
+default_version = '@CARGO_VERSION@'
+module_pathname = '$libdir/pg_data_branching'
+relocatable = false
+superuser = true
