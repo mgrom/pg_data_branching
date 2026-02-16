@@ -4,11 +4,12 @@ use std::process::Command;
 pub struct ZfsBackend;
 
 impl ZfsBackend {
+    /// resolve a path to its zfs dataset by matching mountpoints
     fn path_to_dataset(path: &PathBuf) -> String {
         let output = Command::new("zfs")
             .args(["list", "-H", "-o", "name,mountpoint"])
             .output()
-            .expect("failed to run zfs — is it installed?");
+            .expect("failed to run zfs list — is zfs-utils installed?");
 
         if !output.status.success() {
             panic!("zfs list failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -16,44 +17,82 @@ impl ZfsBackend {
 
         let path_str = path.to_string_lossy();
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let mut best = ("", 0usize);
+        let mut best_match: Option<(&str, usize)> = None;
 
         for line in stdout.lines() {
-            let parts: Vec<&str> = line.split('\t').collect();
-            if parts.len() >= 2 && path_str.starts_with(parts[1]) && parts[1].len() > best.1 {
-                best = (parts[0], parts[1].len());
+            let mut parts = line.splitn(2, '\t');
+            let name = match parts.next() {
+                Some(n) => n,
+                None => continue,
+            };
+            let mount = match parts.next() {
+                Some(m) => m.trim(),
+                None => continue,
+            };
+
+            if path_str.starts_with(mount) {
+                match best_match {
+                    Some((_, len)) if mount.len() <= len => {}
+                    _ => best_match = Some((name, mount.len())),
+                }
             }
         }
 
-        if best.1 == 0 {
-            panic!("no zfs dataset for path: {}", path_str);
+        match best_match {
+            Some((name, _)) => name.to_string(),
+            None => panic!("no zfs dataset found for path: {}", path_str),
         }
-        best.0.to_string()
     }
 
     pub fn snapshot(source: PathBuf, destination: PathBuf) {
         let dataset = Self::path_to_dataset(&source);
-        let label = destination.file_name()
-            .expect("invalid destination").to_string_lossy();
+        let label = destination
+            .file_name()
+            .expect("invalid destination path")
+            .to_string_lossy();
 
-        let snap = format!("{}@branch_{}", dataset, label);
+        let snap_name = format!("{}@branch_{}", dataset, label);
 
-        let res = Command::new("zfs").args(["snapshot", &snap]).output()
-            .expect("zfs snapshot failed");
+        // create snapshot
+        let res = Command::new("zfs")
+            .args(["snapshot", &snap_name])
+            .output()
+            .expect("failed to exec zfs snapshot");
+
         if !res.status.success() {
-            panic!("zfs snapshot: {}", String::from_utf8_lossy(&res.stderr));
+            panic!(
+                "zfs snapshot failed: {}",
+                String::from_utf8_lossy(&res.stderr)
+            );
         }
 
-        let parent = dataset.rsplit_once('/').map(|(p, _)| p).unwrap_or(&dataset);
-        let clone_ds = format!("{}/branch_{}", parent, label);
+        // clone snapshot to new mountpoint
+        let parent_ds = dataset
+            .rsplit_once('/')
+            .map(|(p, _)| p)
+            .unwrap_or(&dataset);
+        let clone_ds = format!("{}/branch_{}", parent_ds, label);
 
         let res = Command::new("zfs")
-            .args(["clone", "-o", &format!("mountpoint={}", destination.display()), &snap, &clone_ds])
-            .output().expect("zfs clone failed");
+            .args([
+                "clone",
+                "-o",
+                &format!("mountpoint={}", destination.display()),
+                &snap_name,
+                &clone_ds,
+            ])
+            .output()
+            .expect("failed to exec zfs clone");
 
         if !res.status.success() {
-            let _ = Command::new("zfs").args(["destroy", &snap]).output();
-            panic!("zfs clone: {}", String::from_utf8_lossy(&res.stderr));
+            // cleanup: destroy the snapshot we just created
+            let _ = Command::new("zfs")
+                .args(["destroy", &snap_name])
+                .output();
+            panic!(
+                "zfs clone failed: {}",
+                String::from_utf8_lossy(&res.stderr)
+            );
         }
     }
 }
