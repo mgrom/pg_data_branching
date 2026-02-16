@@ -21,7 +21,10 @@ impl BtrfsBackend {
         };
 
         if rc > 0 {
-            panic!("btrfs snapshot failed (code: {})", rc);
+            panic!(
+                "btrfs snapshot failed (code: {}). is PGDATA on a btrfs subvolume?",
+                rc
+            );
         }
     }
 }
