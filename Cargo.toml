@@ -3,8 +3,10 @@ name = "pg_data_branching"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+readme = "README.md"
 repository = "https://github.com/mgrom/pg_data_branching"
-description = "Postgres extension for database branching via filesystem snapshots"
+description = "Postgres extension for database branching via filesystem snapshots (BTRFS + ZFS)"
+keywords = ["postgres", "pgrx", "btrfs", "zfs", "branching"]
 
 [lib]
 crate-type = ["cdylib", "lib"]
