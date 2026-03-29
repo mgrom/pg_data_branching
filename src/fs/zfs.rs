@@ -9,7 +9,7 @@ impl ZfsBackend {
         let output = Command::new("zfs")
             .args(["list", "-H", "-o", "name,mountpoint"])
             .output()
-            .expect("failed to run zfs list — is zfs-utils installed?");
+            .expect("failed to run zfs list. is zfs-utils installed?");
 
         if !output.status.success() {
             panic!("zfs list failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -51,6 +51,11 @@ impl ZfsBackend {
             .expect("invalid destination path")
             .to_string_lossy();
 
+        assert!(
+            label.chars().all(|c| c.is_ascii_digit()),
+            "label must be a numeric OID, got: {}",
+            label
+        );
         let snap_name = format!("{}@branch_{}", dataset, label);
 
         // create snapshot
